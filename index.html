@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Simulateur 10000 IC</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 25px; }
+  table, th, td { border: 1px solid black; border-collapse: collapse; padding: 6px; }
+  th { background: #eee; }
+  button { margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<h2>Simulateur d'intervalles de confiance (10000 essais)</h2>
+
+<label>µ (moyenne population) :</label>
+<input type="number" id="mu" value="30" step="0.1"><br><br>
+
+<label>σ (écart-type population) :</label>
+<input type="number" id="sigma" value="2" step="0.1"><br><br>
+
+<label>Nombre de mesures n :</label>
+<input type="number" id="n" value="50" min="2"><br><br>
+
+<button onclick="runSimulation()">Simuler 10000 IC</button>
+<button onclick="exportCSV()">Exporter CSV</button>
+<button onclick="resetData()">Effacer résultats</button>
+
+<h3>Résultats cumulés</h3>
+<table id="resultsTable">
+  <tr>
+    <th>Simulation</th>
+    <th>µ réel</th>
+    <th>σ réel</th>
+    <th>n</th>
+    <th>Taux de recouvrement (%)</th>
+  </tr>
+</table>
+
+<script>
+let results = [];
+const NUM_SAMPLES = 10000; // ✅ nouveau paramètre fixe
+
+// Générateur normal — Box-Muller
+function normale(mu, sigma) {
+  let u = Math.random(), v = Math.random();
+  return mu + sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function runSimulation() {
+  const mu = parseFloat(document.getElementById("mu").value);
+  const sigma = parseFloat(document.getElementById("sigma").value);
+  const n = parseInt(document.getElementById("n").value);
+
+  let countInside = 0;
+
+  for (let i = 0; i < NUM_SAMPLES; i++) {
+    // Génération échantillon
+    let sample = [];
+    for (let j = 0; j < n; j++) sample.push(normale(mu, sigma));
+
+    // Moyenne empirique
+    const mean = sample.reduce((a,b)=>a+b,0) / n;
+
+    // Écart-type expérimental
+    const sd = Math.sqrt(
+      sample.map(x => (x - mean) ** 2).reduce((a,b)=>a+b, 0) / (n - 1)
+    );
+
+    // IC95%
+    const margin = 2 * sd / Math.sqrt(n);
+    const low = mean - margin;
+    const high = mean + margin;
+
+    // Test inclusion de µ
+    if (mu >= low && mu <= high) countInside++;
+  }
+
+  const coverage = (countInside / NUM_SAMPLES * 100).toFixed(2);
+
+  // Sauvegarde d’une ligne de résultats
+  results.push({ mu, sigma, n, samples: NUM_SAMPLES, coverage });
+
+  updateTable();
+}
+
+function updateTable() {
+  const table = document.getElementById("resultsTable");
+  table.innerHTML = `
+    <tr>
+      <th>Simulation</th>
+      <th>µ réel</th>
+      <th>σ réel</th>
+      <th>n</th>
+      <th>Taux de recouvrement (%)</th>
+    </tr>`;
+
+  results.forEach((r, i) => {
+    table.innerHTML += `
+      <tr>
+        <td>${i+1}</td>
+        <td>${r.mu}</td>
+        <td>${r.sigma}</td>
+        <td>${r.n}</td>
+        <td>${r.coverage}</td>
+      </tr>`;
+  });
+}
+
+function exportCSV() {
+  let csv = "Simulation;mu;sigma;n;Nombre échantillons;Taux de recouvrement (%)\n";
+
+  results.forEach((r, i) => {
+    csv += `${i+1};${r.mu.toString().replace(".", ",")};${r.sigma.toString().replace(".", ",")};${r.n};${r.samples};${r.coverage.toString().replace(".", ",")}\n`;
+  });
+
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "resultats_IC.csv";
+  a.click();
+}
+
+
+function resetData() {
+  results = [];
+  updateTable();
+}
+</script>
+
+</body>
+</html>
